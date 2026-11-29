@@ -348,7 +348,7 @@ class TestKSChi2Base:
         rng = np.random.default_rng(0)
         d = 6
         r2 = rng.chisquare(d, size=20000)
-        out = ks_chi2_base(r2, d)
+        out = ks_chi2_base(r2, d, compute_floor=True)
         assert out["ks"] < 3 * out["floor"]
         assert out["mean_r2"] == pytest.approx(d, abs=0.3)
         assert abs(out["r2_excess"]) < 0.3
@@ -359,9 +359,18 @@ class TestKSChi2Base:
         rng = np.random.default_rng(1)
         d = 6
         r2 = 1.8 * rng.chisquare(d, size=20000)  # too-narrow flow: radii inflated
-        out = ks_chi2_base(r2, d)
+        out = ks_chi2_base(r2, d, compute_floor=True)
         assert out["ks_over_floor"] > 5
         assert out["r2_excess"] > 1.5
+
+    def test_floor_off_by_default(self):
+        # D_chi2 is reported as a distance: the optional floor is not computed
+        # unless requested, and the statistic itself is unaffected.
+        r2 = np.random.default_rng(4).chisquare(6, size=5000)
+        out = ks_chi2_base(r2, 6)
+        assert out["floor"] is None
+        assert out["ks_over_floor"] is None
+        assert np.isfinite(out["ks"]) and np.isfinite(out["r2_excess"])
 
     def test_floor_is_distribution_free(self):
         # The one-sample floor depends only on the weights, not the statistic, so

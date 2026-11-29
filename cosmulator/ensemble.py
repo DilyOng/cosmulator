@@ -526,7 +526,7 @@ class EnsembleEmulator:
         z_emu = self.log_prob(emu)
         return _ks_logp(z_target, z_emu, weights=weights)
 
-    def base_radius_gof(self, samples, weights=None):
+    def base_radius_gof(self, samples, weights=None, compute_floor=False):
         r"""Analytic one-sample goodness-of-fit via the base-space radius, per member.
 
         Each member :math:`q_k` is an invertible flow with a standard-normal
@@ -543,15 +543,25 @@ class EnsembleEmulator:
 
         The mixture itself has no single forward map, so the test is per member;
         the spread of the member statistics is itself informative (a wide spread
-        means the seeds land in very different optima). The null floor is
-        distribution-free, hence identical across members and computed once.
+        means the seeds land in very different optima). :math:`D_{\chi^2}` is
+        reported as a distance. The distribution-free null floor is an optional
+        diagnostic (``compute_floor``): it is identical across members and computed
+        once, but off by default.
+
+        Parameters
+        ----------
+        compute_floor : bool, optional
+            If ``True`` compute the distribution-free null floor and the member
+            ``ks_over_floor_median``. Default ``False``: ``floor`` and
+            ``ks_over_floor_median`` are returned as ``None``.
 
         Returns
         -------
         dict
             ``ks_per_member`` and ``mean_r2_per_member`` (length ``K`` arrays),
-            ``ks_median``/``ks_max``, ``mean_r2_median``, the shared ``floor``,
-            ``ks_over_floor_median``, ``dof`` and ``n_members``.
+            ``ks_median``/``ks_max``, ``mean_r2_median``, ``dof`` and
+            ``n_members``. ``floor`` and ``ks_over_floor_median`` are included when
+            ``compute_floor=True`` and are ``None`` otherwise.
         """
         from cosmulator.diagnostics import ks_chi2_base, ks_one_sample_floor
 
@@ -560,7 +570,7 @@ class EnsembleEmulator:
             weights = np.asarray(samples.get_weights(), dtype=np.float64)
         weights = np.asarray(weights, dtype=np.float64)
         d = len(self.parameters)
-        floor = ks_one_sample_floor(weights)  # distribution-free: compute once
+        floor = ks_one_sample_floor(weights) if compute_floor else None
         ks, mean_r2 = [], []
         for m in self.members:
             u = _member_base_u(m, theta)
@@ -576,9 +586,10 @@ class EnsembleEmulator:
             "ks_median": float(np.median(ks)),
             "ks_max": float(ks.max()),
             "mean_r2_median": float(np.median(mean_r2)),
-            "floor": float(floor),
+            "floor": (float(floor) if floor is not None else None),
             "ks_over_floor_median": (
-                float(np.median(ks) / floor) if floor > 0 else float("inf")
+                None if floor is None
+                else (float(np.median(ks) / floor) if floor > 0 else float("inf"))
             ),
             "dof": d,
             "n_members": len(self.members),

@@ -267,7 +267,7 @@ def ks_one_sample_floor(weights, reps=400, seed=0, quantile=95.0):
     return float(np.percentile(draws, quantile))
 
 
-def ks_chi2_base(radius_sq, dof, weights=None, floor=None):
+def ks_chi2_base(radius_sq, dof, weights=None, floor=None, compute_floor=False):
     r"""Analytic one-sample KS test of a base-space squared radius against chi^2.
 
     A normalising flow :math:`q` defines :math:`\theta = T^{-1}(u)` with a
@@ -297,18 +297,25 @@ def ks_chi2_base(radius_sq, dof, weights=None, floor=None):
     weights : array_like, optional
         Weights for the samples (nested-sampling output is weighted).
     floor : float, optional
-        A precomputed distribution-free floor (see :func:`ks_one_sample_floor`);
-        computed here if omitted. Pass it in when testing several flows against
-        the same weighted chain, to avoid recomputing an identical floor.
+        A precomputed distribution-free floor (see :func:`ks_one_sample_floor`).
+        Pass it in when testing several flows against the same weighted chain, to
+        avoid recomputing an identical floor.
+    compute_floor : bool, optional
+        If ``True`` and no ``floor`` is passed, compute the distribution-free null
+        floor here. Default ``False``: the statistic :math:`D_{\chi^2}` is reported
+        as a distance, and ``floor``/``ks_over_floor`` are returned as ``None``. The
+        floor is an optional diagnostic, not part of the headline certification.
 
     Returns
     -------
     dict
         ``ks`` -- the one-sample KS statistic against :math:`\chi^2_d`
-        (``0`` = perfect); ``floor`` -- the p95 null floor; ``ks_over_floor`` --
-        their ratio, the effect size to certify on; ``mean_r2`` -- the weighted
-        mean squared radius over finite points; ``r2_excess`` -- ``mean_r2 - dof``
-        (``> 0`` = over-concentrated); ``dof``.
+        (``0`` = perfect); ``mean_r2`` -- the weighted mean squared radius over
+        finite points; ``r2_excess`` -- ``mean_r2 - dof`` (``> 0`` =
+        over-concentrated); ``dof``. When a floor is available (passed in or
+        ``compute_floor=True``), ``floor`` -- the p95 null floor -- and
+        ``ks_over_floor`` -- their ratio -- are also returned; otherwise both are
+        ``None``.
     """
     from scipy.stats import chi2
 
@@ -318,20 +325,25 @@ def ks_chi2_base(radius_sq, dof, weights=None, floor=None):
     # count it conservatively at the extreme high-radius end (chi2 CDF -> 1).
     u = chi2.cdf(np.where(np.isfinite(r2), r2, np.inf), df=dof)
     ks = _weighted_ks_vs_uniform(u, w)
-    if floor is None:
+    if floor is None and compute_floor:
         floor = ks_one_sample_floor(w)
     fin = np.isfinite(r2)
     mean_r2 = (
         float(np.sum(w[fin] * r2[fin]) / w[fin].sum()) if fin.any() else float("nan")
     )
-    return {
+    out = {
         "ks": ks,
-        "floor": float(floor),
-        "ks_over_floor": (ks / floor if floor > 0 else float("inf")),
         "mean_r2": mean_r2,
         "r2_excess": mean_r2 - dof,
         "dof": int(dof),
     }
+    if floor is not None:
+        out["floor"] = float(floor)
+        out["ks_over_floor"] = ks / floor if floor > 0 else float("inf")
+    else:
+        out["floor"] = None
+        out["ks_over_floor"] = None
+    return out
 
 
 def forward_kl(log_prob_at_target, target_samples, weights=None):
